@@ -5,6 +5,7 @@ One folder per hook. Each hook works with Claude Code and GitHub Copilot where p
 
 | Hook | Event | What it does |
 |---|---|---|
+| `coding-skills-gate/` | PreToolUse (Edit, Write, NotebookEdit, Bash) in Claude Code | Stops a code edit, and a commit that holds code, until the `tdd` and `clean-code` skills are loaded in the session. Python 3, no dependencies. |
 | `scan-push-pii/` | PreToolUse (Bash) in Claude Code; git `pre-push` in a terminal | Scans what a push would send. Secrets and protected files block with no bypass; personal data is confidence-scored (≥ 0.80 Claude redacts, below it asks you). Python 3, no dependencies. |
 
 ## `scan-push-pii`
@@ -21,6 +22,17 @@ sh scan-push-pii/install.sh
 ```
 
 Details, the detector table and the private files it reads: [`scan-push-pii/README.md`](scan-push-pii/README.md).
+
+## `coding-skills-gate`
+
+No code before the coding skills are open. The hook reads the session's log to see what was really
+loaded, never stops notes or docs, and lets the work through when it cannot check.
+
+```bash
+sh coding-skills-gate/install.sh
+```
+
+What it checks and what it cannot catch: [`coding-skills-gate/README.md`](coding-skills-gate/README.md).
 
 ## License
 
