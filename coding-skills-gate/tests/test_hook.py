@@ -46,8 +46,7 @@ class Decision(unittest.TestCase):
     def test_a_code_edit_is_stopped_and_both_missing_skills_are_named(self):
         decision = self.edit()
         self.assertTrue(decision.blocks)
-        self.assertIn("tdd and clean-code", decision.text)
-        self.assertIn("old.py", decision.text)
+        self.assertEqual(decision.text, "Open tdd and clean-code first (Skill tool, or read SKILL.md in full), then retry old.py.")
 
     def test_only_the_missing_skill_is_named(self):
         self.write_log(log.skill_opened("tdd"))

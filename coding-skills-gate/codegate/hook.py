@@ -103,9 +103,7 @@ def _is_installed(skill, home, repo, logs):
 
 
 def _reason(missing, code_file):
-    return ("coding-skills-gate: stopped before writing or committing code (%s). Not loaded here: %s. "
-            "Load each one with the Skill tool, or read its SKILL.md in full, follow it, then do this step again. "
-            "A subagent loads them itself." % (os.path.basename(code_file), " and ".join(missing)))
+    return "Open %s first (Skill tool, or read SKILL.md in full), then retry %s." % (" and ".join(missing), os.path.basename(code_file))
 
 
 def _not_checked(problem):
