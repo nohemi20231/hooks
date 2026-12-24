@@ -19,7 +19,7 @@ The hook reads the session's log, not Claude's word:
 
 - the skill opened with the Skill tool, with or without a plugin prefix, or with a typed slash command
 - the skill brought back after a compact
-- a read of its whole `SKILL.md`, with the Read tool or with a plain `cat`
+- a read of its whole `SKILL.md`, with the Read tool or with `cat`, not piped into another command
 
 A name in a list, printed text or a part of the file does not count. A subagent is judged by its own
 log, because it does not hold what its parent loaded. A fork holds the parent's conversation, so both
@@ -51,9 +51,10 @@ turns the check on again.
   command writes the code and then commits it without naming the file (`sed -i … && git commit -am`).
 - Code in a temp or scratch folder, also when that folder is a worktree of a real repo, and its commits.
 - A commit made inside a script, a loop, a shell function, an alias, `bash -c` or `xargs`, or behind a
-  command such as `timeout`. Also `git merge`, `cherry-pick`, `revert`, `rebase` and a plain `git mv`.
+  command such as `timeout`, or after `cd -` or `popd`. Also `git merge`, `cherry-pick`, `revert`, `rebase` and a plain `git mv`.
 - A skill that was loaded and then not followed, or loaded long ago. The hook does not ask for a new
   load before review fixes.
+- Code that an undone commit held, in `git reset --soft HEAD~1 && git commit`: it was checked the first time.
 - A load that was undone by rewinding the conversation: the log still holds it. The same goes for a skill
   that the session loads after it started a fork.
 - A subagent that wrote code through a shell command. The commit is checked against the log of whoever

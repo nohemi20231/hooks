@@ -105,7 +105,7 @@ class FilesInACommit(unittest.TestCase):
         write(self.repo, "old.py")
         git(self.repo, "add", "old.py")
         write(self.repo, "README.md")
-        for command in ("git reset -q", "git reset HEAD old.py", "git restore --staged old.py"):
+        for command in ("git reset -q", "git reset HEAD old.py", "git restore --staged old.py", "git stash"):
             with self.subTest(command):
                 self.assertEqual(self.names(command + " && git add README.md && git commit -m x"), {"README.md"})
         self.assertEqual(self.names("git reset --soft HEAD && git commit -m x"), {"old.py"})
@@ -151,6 +151,7 @@ class FilesInACommit(unittest.TestCase):
             with self.subTest(command):
                 self.assertEqual(self.names(command), {"README.md"})
         self.assertEqual(self.names("sed -i '' s/f/g/ old.py; git commit -m x old.py"), {"old.py"})
+        self.assertEqual(self.names("echo 1 > n.py; git add n.py README.md; git commit -m x"), {"n.py", "README.md"})
 
     def test_an_index_that_is_emptied_and_filled_again(self):
         write(self.repo, "old.py")

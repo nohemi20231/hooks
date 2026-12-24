@@ -116,7 +116,7 @@ def _where_installed(skill, home, repo, logs):
 
 
 def _reason(missing, code_file):
-    return "Open %s first, with the Skill tool or by reading the whole file, then retry %s." % (
+    return "Open %s first, with the Skill tool, or Read or a plain cat of the whole file, then retry %s." % (
         " and ".join(missing), os.path.basename(code_file))
 
 

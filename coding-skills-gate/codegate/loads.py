@@ -10,7 +10,10 @@ import os
 import re
 
 OPENED = re.compile(r"Base directory for this skill: (.+)")
-PRINTS_FILES = re.compile(r"cat((?:\s+[^\s|<>;&]+)+)")
+# `cat` with file names, up to the end of the step; what goes on to `head` or `grep` is not whole
+PRINTS_FILES = re.compile(r"\bcat((?:[ \t]+[^\s|<>;&]+)+)[ \t]*(?:2>[ \t]*/dev/null[ \t]*)?(?=$|[;&\n]|\|\|)")
+ALTERNATIVES = re.compile(r"(?P<start>.*)\{(?P<names>[^{}]+)\}(?P<end>.*)")
+LINES_OF_A_READ = 2000                               # what Read returns when it is not told how many
 
 
 def loaded_skills(log_path, wanted):
@@ -54,17 +57,33 @@ def _skill_files_read(log_path):
 
 def _skills_asked_for(use):
     """The skills whose file a tool call reads."""
-    given = use.get("input", {})
-    printed = PRINTS_FILES.fullmatch(str(given.get("command", "")).strip())
-    paths = printed.group(1).split() if printed else [given.get("file_path", "")]
+    paths = PATHS_READ_BY.get(use.get("name"), lambda given: [])(use.get("input", {}))
     folders = (os.path.split(path.strip("'\"")) for path in paths)
     return {os.path.basename(folder) for folder, name in folders if name == "SKILL.md"}
+
+
+def _printed_paths(command):
+    words = (word for step in PRINTS_FILES.finditer(command) for word in step.group(1).split())
+    return [path for word in words for path in _alternatives(word)]
+
+
+def _alternatives(word):
+    """`skills/{a,b}/SKILL.md` as its two paths."""
+    choice = ALTERNATIVES.fullmatch(word)
+    return [choice["start"] + name + choice["end"] for name in choice["names"].split(",")] if choice else [word]
+
+
+PATHS_READ_BY = {
+    "Read": lambda given: [given.get("file_path", "")],
+    "Bash": lambda given: _printed_paths(given.get("command", "")),
+}
 
 
 def _came_back_whole(log_path, use):
     """Some subagent logs leave out which lines came back; then what was asked for decides."""
     answers = [record for record in _records_with(log_path, use["id"].encode()) if _answers(record, use["id"])]
-    asked_for_a_part = not {"offset", "limit"}.isdisjoint(use["input"])
+    given = use["input"]
+    asked_for_a_part = given.get("offset", 1) > 1 or given.get("limit", LINES_OF_A_READ) < LINES_OF_A_READ
     return any(_is_whole(record, otherwise=not asked_for_a_part) for record in answers)
 
 
