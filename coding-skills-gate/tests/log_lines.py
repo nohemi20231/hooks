@@ -29,10 +29,21 @@ def skills_after_compact(*names):
     return line(type="attachment", attachment={"type": "invoked_skills", "skills": skills})
 
 
+def tool_use(name, tool_input, tool_id="toolu_2"):
+    use = {"type": "tool_use", "id": tool_id, "name": name, "input": tool_input}
+    return line(type="assistant", message={"role": "assistant", "content": [use]})
+
+
+def tool_result(tool_id="toolu_2", failed=False, **fields):
+    result = {"type": "tool_result", "tool_use_id": tool_id, "content": "1\t---", **({"is_error": True} if failed else {})}
+    return line(type="user", message={"role": "user", "content": [result]}, **fields)
+
+
 def file_read(path, first=1, lines=40, total=40):
-    result = {"type": "tool_result", "tool_use_id": "toolu_2", "content": "1\t---"}
+    """A read in the session's own log: the result says which lines came back."""
+    asked = {"file_path": path, "offset": first, "limit": lines} if (first, lines) != (1, total) else {"file_path": path}
     file = {"filePath": path, "content": "---\n", "startLine": first, "numLines": lines, "totalLines": total}
-    return line(type="user", message={"role": "user", "content": [result]}, toolUseResult={"type": "text", "file": file})
+    return tool_use("Read", asked) + tool_result(toolUseResult={"type": "text", "file": file})
 
 
 def printed(text):

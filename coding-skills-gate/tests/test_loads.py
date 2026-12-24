@@ -45,6 +45,31 @@ class SkillsInALog(unittest.TestCase):
         self.assertEqual(self.loaded(log.file_read("/repo/skills/tdd/SKILL.md", first=10, lines=5),
                                      log.file_read("/repo/skills/tdd/SKILL.md", lines=20)), set())
 
+    def test_a_read_cut_short_by_its_size_is_not_a_load(self):
+        cut = {"type": "text", "file": {"filePath": "/repo/tdd/SKILL.md", "startLine": 1, "numLines": 20, "totalLines": 40}}
+        self.assertEqual(self.loaded(log.tool_use("Read", {"file_path": "/repo/tdd/SKILL.md"}), log.tool_result(toolUseResult=cut)), set())
+
+    def test_a_full_read_by_a_subagent_whose_log_leaves_out_the_details_is_a_load(self):
+        self.assertEqual(self.loaded(log.tool_use("Read", {"file_path": "/repo/tdd/SKILL.md"}), log.tool_result()), {"tdd"})
+
+    def test_without_details_a_part_a_failure_or_no_answer_is_not_a_load(self):
+        read = log.tool_use("Read", {"file_path": "/repo/tdd/SKILL.md"})
+        part = log.tool_use("Read", {"file_path": "/repo/tdd/SKILL.md", "limit": 5})
+        for lines in ([part, log.tool_result()], [read, log.tool_result(failed=True)], [read], [read, log.tool_result("toolu_9")]):
+            with self.subTest(lines):
+                self.assertEqual(self.loaded(*lines), set())
+
+    def test_printing_the_whole_file_with_cat_is_a_load(self):
+        both = log.tool_use("Bash", {"command": "cat ~/.claude/skills/tdd/SKILL.md ~/.claude/skills/clean-code/SKILL.md"})
+        self.assertEqual(self.loaded(both, log.tool_result()), BOTH)
+        for command in ("cat ~/.claude/skills/tdd/SKILL.md | head -5", "ls ~/.claude/skills/tdd/SKILL.md", "cat > tdd/SKILL.md"):
+            with self.subTest(command):
+                self.assertEqual(self.loaded(log.tool_use("Bash", {"command": command}), log.tool_result()), set())
+
+    def test_a_record_with_empty_fields_does_not_hide_the_others(self):
+        empty = log.line(type="user", isMeta=True, message={"content": None}, toolUseResult={"file": None}, note="SKILL.md Base directory for this skill")
+        self.assertEqual(self.loaded(empty, log.skill_opened("tdd")), {"tdd"})
+
     def test_reading_another_file_of_the_skill_is_not_a_load(self):
         self.assertEqual(self.loaded(log.file_read("/repo/skills/tdd/README.md"), log.file_read("/repo/tdd-notes/SKILL.md")), set())
 
