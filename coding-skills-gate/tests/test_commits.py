@@ -62,6 +62,7 @@ class FilesInACommit(unittest.TestCase):
     def test_the_folder_comes_from_cd_and_from_git_c(self):
         write(self.repo, "old.py")
         for command in ("cd app && git add old.py && git commit -m one",
+                        "pushd app && git commit -am one",
                         "git -C app add old.py; git -C app commit -m one",
                         "R=%s; cd $R && git add old.py && git commit -m one" % self.repo,
                         "cd \"%s\"\ngit add old.py\ngit -c user.name=x commit -m one" % self.repo,
@@ -135,7 +136,7 @@ class FilesInACommit(unittest.TestCase):
     def test_other_ways_to_reach_the_folder_and_git(self):
         write(self.repo, "old.py")
         for command in ('cd "$(git rev-parse --show-toplevel)" && git commit -am x', "/usr/bin/git commit -am x",
-                        "cd -- . && git commit -am x", "pushd . && git commit -am x"):
+                        "cd -- . && git commit -am x"):
             with self.subTest(command):
                 self.assertEqual(self.names(command), {"old.py"})
 
@@ -143,6 +144,73 @@ class FilesInACommit(unittest.TestCase):
         make_repo(os.path.join(self.root, "lib"))
         write(self.root, "lib/other.py")
         self.assertEqual(self.names("git -C ../lib add other.py && git commit -m x"), set())
+
+    def test_a_named_file_without_a_change_is_not_committed(self):
+        write(self.repo, "README.md")
+        for command in ("git add README.md old.py && git commit -m x", "git commit -m x -- README.md old.py"):
+            with self.subTest(command):
+                self.assertEqual(self.names(command), {"README.md"})
+        self.assertEqual(self.names("sed -i '' s/f/g/ old.py; git commit -m x old.py"), {"old.py"})
+
+    def test_an_index_that_is_emptied_and_filled_again(self):
+        write(self.repo, "old.py")
+        git(self.repo, "add", "old.py")
+        for add in ("git add -A", "git add .", "git add -u"):
+            with self.subTest(add):
+                self.assertEqual(self.names("git reset -q && %s && git commit -m x" % add), {"old.py"})
+
+    def test_what_is_taken_out_by_name_leaves_the_rest(self):
+        for name in ("old.py", "README.md"):
+            write(self.repo, name)
+        git(self.repo, "add", "-A")
+        for command in ("git reset README.md", "git reset -- '*.md'", "git reset HEAD -- README.md", "git rm -q --cached README.md"):
+            with self.subTest(command):
+                self.assertEqual(self.names(command + "; git commit -m x"), {"old.py"})
+        self.assertEqual(self.names("git add old.py && git reset old.py && git commit -m x"), {"README.md"})
+
+    def test_named_files_together_with_the_index(self):
+        write(self.repo, "old.py")
+        git(self.repo, "add", "old.py")
+        write(self.repo, "README.md")
+        self.assertEqual(self.names("git commit -m x -i README.md"), {"old.py", "README.md"})
+
+    def test_steps_that_only_show_what_they_would_do(self):
+        write(self.repo, "old.py")
+        write(self.repo, "new.py")
+        for command in ("git add -n old.py; git commit -m x", "git add --dry-run -A; git commit -m x", "git add -N new.py; git commit -m x",
+                        "git commit --short -a", "git commit --porcelain -a", "git commit --long -a"):
+            with self.subTest(command):
+                self.assertEqual(self.names(command), set())
+
+    def test_options_whose_value_may_be_left_out(self):
+        write(self.repo, "old.py")
+        write(self.repo, "new.py")
+        for command in ("git commit -uno -am x", "git commit -SKEY -am x", "git commit --gpg-sign=K -am x", "git add -uv && git commit -m x"):
+            with self.subTest(command):
+                self.assertEqual(self.names(command), {"old.py"})
+
+    def test_a_file_that_was_only_touched_is_not_changed_and_the_index_stays_as_it_is(self):
+        index = os.path.join(self.repo, ".git", "index")
+        os.utime(os.path.join(self.repo, "old.py"), (1, 1))
+        with open(index, "rb") as f:
+            before = f.read()
+        for command in ("git commit -am x", "git add -A && git commit -m x", "git commit -m x old.py"):
+            with self.subTest(command):
+                self.assertEqual(self.names(command), set())
+        with open(index, "rb") as f:
+            self.assertEqual(f.read(), before)
+
+    def test_a_repo_that_git_cannot_read_is_an_error_for_the_caller(self):
+        write(self.repo, ".git/index", "broken")
+        with self.assertRaises(OSError):
+            committed_files("git commit -am x", self.repo)
+
+    def test_the_first_commit_of_a_repo(self):
+        new = os.path.join(self.root, "new")
+        os.makedirs(new)
+        git(new, "init", "-q")
+        write(new, "a.py")
+        self.assertEqual({os.path.basename(path) for path in committed_files("git add -A && git commit -m x", new)}, {"a.py"})
 
     def test_a_long_command_without_a_commit_is_answered_at_once(self):
         started = time.monotonic()

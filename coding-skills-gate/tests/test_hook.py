@@ -50,7 +50,7 @@ class Decision(unittest.TestCase):
         self.assertTrue(decision.blocks)
         self.assertEqual(decision.text, (
             "Open tdd (%s/.claude/skills/tdd/SKILL.md) and clean-code (%s/.claude/skills/clean-code/SKILL.md) first, "
-            "with the Skill tool or by reading the whole file, then retry old.py." % (self.root, self.root)))
+            "with the Skill tool, or Read or a plain cat of the whole file, then retry old.py." % (self.root, self.root)))
 
     def test_only_the_missing_skill_is_named(self):
         self.write_log(log.skill_opened("tdd"))

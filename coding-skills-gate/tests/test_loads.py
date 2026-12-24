@@ -62,9 +62,27 @@ class SkillsInALog(unittest.TestCase):
     def test_printing_the_whole_file_with_cat_is_a_load(self):
         both = log.tool_use("Bash", {"command": "cat ~/.claude/skills/tdd/SKILL.md ~/.claude/skills/clean-code/SKILL.md"})
         self.assertEqual(self.loaded(both, log.tool_result()), BOTH)
-        for command in ("cat ~/.claude/skills/tdd/SKILL.md | head -5", "ls ~/.claude/skills/tdd/SKILL.md", "cat > tdd/SKILL.md"):
+        tdd, clean = "~/.claude/skills/tdd/SKILL.md", '"$HOME/.claude/skills/clean-code/SKILL.md"'
+        for command in ("cat %s; echo ---; cat %s", "cat %s && cat %s", "cat %s %s 2>/dev/null", "cd /repo && cat %s\ncat %s"):
+            with self.subTest(command):
+                self.assertEqual(self.loaded(log.tool_use("Bash", {"command": command % (tdd, clean)}), log.tool_result()), BOTH)
+        braces = log.tool_use("Bash", {"command": "cat ~/.claude/skills/{tdd,clean-code}/SKILL.md"})
+        self.assertEqual(self.loaded(braces, log.tool_result()), BOTH)
+        for command in ("cat ~/.claude/skills/tdd/SKILL.md | head -5", "cat a.md ~/.claude/skills/tdd/SKILL.md | head -5", "ls ~/.claude/skills/tdd/SKILL.md", "cat > tdd/SKILL.md"):
             with self.subTest(command):
                 self.assertEqual(self.loaded(log.tool_use("Bash", {"command": command}), log.tool_result()), set())
+
+    def test_writing_a_skill_file_is_not_a_load(self):
+        for tool in ("Edit", "Write"):
+            with self.subTest(tool):
+                self.assertEqual(self.loaded(log.tool_use(tool, {"file_path": "/repo/tdd/SKILL.md"}), log.tool_result()), set())
+
+    def test_a_read_that_asks_for_all_lines_by_number_is_a_load(self):
+        read = log.tool_use("Read", {"file_path": "/repo/tdd/SKILL.md", "offset": 1, "limit": 2000})
+        self.assertEqual(self.loaded(read, log.tool_result()), {"tdd"})
+
+    def test_loads_of_different_kinds_add_up(self):
+        self.assertEqual(self.loaded(log.skill_opened("tdd"), log.file_read("/repo/clean-code/SKILL.md")), BOTH)
 
     def test_a_record_with_empty_fields_does_not_hide_the_others(self):
         empty = log.line(type="user", isMeta=True, message={"content": None}, toolUseResult={"file": None}, note="SKILL.md Base directory for this skill")
