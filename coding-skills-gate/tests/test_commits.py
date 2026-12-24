@@ -1,0 +1,100 @@
+"""Which files a shell command is about to commit."""
+import os
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.dirname(HERE)]
+
+from codegate.commits import committed_files  # noqa: E402
+from repos import git, make_repo, write  # noqa: E402
+
+HEREDOC_MESSAGE = """git commit -m "$(cat <<'EOF'
+Don't touch other.py; run git add other.py later
+EOF
+)\""""
+
+
+class FilesInACommit(unittest.TestCase):
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = os.path.realpath(folder.name)
+        self.repo = make_repo(os.path.join(self.root, "app"), "old.py", "other.py")
+
+    def names(self, command, cwd=None):
+        return {os.path.relpath(path, self.repo) for path in committed_files(command, cwd or self.repo)}
+
+    def test_staged_files(self):
+        write(self.repo, "old.py")
+        git(self.repo, "add", "old.py")
+        write(self.repo, "other.py")
+        self.assertEqual(self.names("git commit -m 'one'"), {"old.py"})
+
+    def test_a_file_that_the_same_command_adds(self):
+        write(self.repo, "old.py")
+        write(self.repo, "src/new.py")
+        self.assertEqual(self.names("git add src && git commit -m one"), {"src/new.py"})
+
+    def test_add_everything(self):
+        write(self.repo, "old.py")
+        write(self.repo, "src/new.py")
+        for add in ("git add -A", "git add .", "git add --all"):
+            with self.subTest(add):
+                self.assertEqual(self.names(add + "; git commit -qm one"), {"old.py", "src/new.py"})
+
+    def test_commit_all_takes_tracked_files_only(self):
+        write(self.repo, "old.py")
+        write(self.repo, "new.py")
+        for commit in ("git commit -am one", "git commit --all -m one", "git commit -qam one"):
+            with self.subTest(commit):
+                self.assertEqual(self.names(commit), {"old.py"})
+
+    def test_a_commit_that_names_its_files(self):
+        write(self.repo, "old.py")
+        write(self.repo, "other.py")
+        self.assertEqual(self.names("git commit -m 'fix other.py' -- old.py"), {"old.py"})
+        self.assertEqual(self.names("git commit -m 'fix other.py' old.py"), {"old.py"})
+
+    def test_the_folder_comes_from_cd_and_from_git_c(self):
+        write(self.repo, "old.py")
+        for command in ("cd app && git add old.py && git commit -m one",
+                        "git -C app add old.py; git -C app commit -m one",
+                        "R=%s; cd $R && git add old.py && git commit -m one" % self.repo,
+                        "cd \"%s\"\ngit add old.py\ngit -c user.name=x commit -m one" % self.repo,
+                        "(cd app && git add old.py && git commit -m one) | tail -1"):
+            with self.subTest(command):
+                self.assertEqual(self.names(command, cwd=self.root), {"old.py"})
+
+    def test_a_file_that_the_same_command_writes(self):
+        self.assertEqual(self.names("cat > made.py <<'EOF'\nx = 1\nEOF\ngit add made.py && git commit -m one"), {"made.py"})
+
+    def test_text_in_a_message_or_a_heredoc_is_not_a_command(self):
+        write(self.repo, "other.py")
+        self.assertEqual(self.names(HEREDOC_MESSAGE), set())
+        self.assertEqual(self.names("cat > note.md <<EOF\ngit commit -am x\nEOF"), set())
+        self.assertEqual(self.names("echo 'git commit -am x'"), set())
+
+    def test_a_deleted_file_is_not_written(self):
+        os.remove(os.path.join(self.repo, "old.py"))
+        self.assertEqual(self.names("git add old.py && git commit -m gone"), set())
+        self.assertEqual(self.names("git rm -q old.py && git commit -m gone"), set())
+
+    def test_an_added_file_without_a_commit_is_left_alone(self):
+        write(self.repo, "old.py")
+        self.assertEqual(self.names("git add old.py && git status"), set())
+        self.assertEqual(self.names("git log --grep commit"), set())
+
+    def test_a_folder_that_is_no_repo_has_no_files(self):
+        self.assertEqual(self.names("git commit -m one", cwd=self.root), set())
+        self.assertEqual(self.names("cd nowhere && git commit -m one"), set())
+
+    def test_a_command_with_open_quotes_is_an_error_for_the_caller(self):
+        with self.assertRaises(ValueError):
+            committed_files("git commit -m 'open", self.repo)
+
+
+if __name__ == "__main__":
+    unittest.main()
