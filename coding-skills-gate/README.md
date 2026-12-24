@@ -1,0 +1,63 @@
+# coding-skills-gate
+
+A Claude Code `PreToolUse` hook. It stops a code edit until the `tdd` and `clean-code` skills are
+loaded, and names the one that is missing. A commit that holds code gets the same check, as a backup.
+
+| Call | Checked when |
+|---|---|
+| `Edit`, `Write`, `NotebookEdit` | the file is code, inside a git repo |
+| `Bash` | the command runs `git commit` and a file it commits is code |
+
+Never stopped: notes, docs, data and configuration files, HTML and CSS, files outside a git repo,
+and temp or scratch folders (`/tmp`, `/var/folders`, the session's scratchpad, and a top folder of the
+repo called `tmp`, `temp`, `scratch` or `scratchpad`).
+
+## What counts as loaded
+
+The hook reads the session's log, not Claude's word:
+
+- the skill opened with the Skill tool, with or without a plugin prefix, or with a typed slash command
+- the skill brought back after a compact
+- a read of its whole `SKILL.md`
+
+A name in a list, printed text or a part of the file does not count. A subagent is judged by its own
+log, because it does not hold what its parent loaded. A fork holds the parent's conversation, so both
+logs count. A skill that is not installed is not demanded.
+
+If the hook breaks, or cannot read the log or the command, the work goes on and one line says that it
+was not checked.
+
+## Install
+
+```bash
+sh coding-skills-gate/install.sh
+```
+
+Then merge `claude-code.settings.json` into `~/.claude/settings.json`.
+
+## Turn it off
+
+```bash
+rm ~/.claude/hooks/coding-skills-gate.py
+```
+
+That removes only the link. The line in `settings.json` does nothing without it, and `install.sh`
+turns the check on again.
+
+## What it cannot catch
+
+- Code written by a shell command (`cat > tool.py`, `sed -i`) and never committed. A commit is checked;
+  the writing itself is not.
+- Code in a temp or scratch folder, also when that folder is a worktree of a real repo, and its commits.
+- A commit made inside a script, a shell function, an alias or `bash -c`.
+- A skill that was loaded and then not followed, or loaded long ago. The hook does not ask for a new
+  load before review fixes.
+- A load that was undone by rewinding the conversation: the log still holds it.
+- A subagent that wrote code without the skills through a shell command. The commit is checked against
+  the log of whoever commits.
+
+## Tests
+
+```bash
+python3 -m unittest discover -s coding-skills-gate/tests
+```
