@@ -68,6 +68,17 @@ class FilesInACommit(unittest.TestCase):
             with self.subTest(command):
                 self.assertEqual(self.names(command, cwd=self.root), {"old.py"})
 
+    def test_a_cd_inside_brackets_ends_with_them(self):
+        write(self.repo, "old.py")
+        self.assertEqual(self.names("(cd nowhere); git commit -am one"), {"old.py"})
+
+    def test_a_commit_after_a_shell_word_or_a_setting(self):
+        write(self.repo, "old.py")
+        for command in ("if true; then git commit -am one; fi", "GIT_EDITOR=true git commit -am one",
+                        "# don't stop\ngit commit -am one", "git commit -am 'fix #12' 2>&1 | tail -1"):
+            with self.subTest(command):
+                self.assertEqual(self.names(command), {"old.py"})
+
     def test_a_file_that_the_same_command_writes(self):
         self.assertEqual(self.names("cat > made.py <<'EOF'\nx = 1\nEOF\ngit add made.py && git commit -m one"), {"made.py"})
 
