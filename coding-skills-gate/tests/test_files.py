@@ -24,7 +24,7 @@ class GuardedFiles(unittest.TestCase):
         return is_guarded(os.path.join(repo or self.repo, name), [self.temp], text)
 
     def test_code_in_any_language_is_guarded(self):
-        for name in ("src/App.java", "Program.cs", "tool.py", "deploy.sh", "web/page.tsx", "V2__add.sql", "n.ipynb", "A.JAVA"):
+        for name in ("src/App.java", "Program.cs", "tool.py", "deploy.sh", "web/page.tsx", "V2__add.sql", "n.ipynb", "A.JAVA", "a.mts", "a.cts", "a.pyi", "a.hh", "a.cxx", "a.bat"):
             with self.subTest(name):
                 self.assertTrue(self.guarded(name))
 
@@ -51,6 +51,11 @@ class GuardedFiles(unittest.TestCase):
         for name in ("tmp/tool.py", "scratch/tool.py", "scratchpad/deep/tool.py"):
             with self.subTest(name):
                 self.assertFalse(self.guarded(name))
+
+    def test_a_temp_folder_reached_through_a_link_is_still_temp(self):
+        make_repo(self.temp)
+        os.symlink(self.temp, os.path.join(self.root, "link"))
+        self.assertFalse(self.guarded("tool.py", repo=os.path.join(self.root, "link")))
 
     def test_a_source_folder_that_happens_to_be_called_temp_is_guarded(self):
         self.assertTrue(self.guarded("src/temp/Sensor.java"))

@@ -2,6 +2,7 @@
 import os
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -93,6 +94,61 @@ class FilesInACommit(unittest.TestCase):
         self.assertEqual(self.names("git add old.py && git commit -m gone"), set())
         self.assertEqual(self.names("git rm -q old.py && git commit -m gone"), set())
 
+    def test_only_the_named_files_go_into_a_commit_that_names_them(self):
+        write(self.repo, "old.py")
+        git(self.repo, "add", "old.py")
+        write(self.repo, "README.md")
+        self.assertEqual(self.names("git commit -m x -- README.md"), {"README.md"})
+
+    def test_what_the_command_takes_out_of_the_index_is_not_committed(self):
+        write(self.repo, "old.py")
+        git(self.repo, "add", "old.py")
+        write(self.repo, "README.md")
+        for command in ("git reset -q", "git reset HEAD old.py", "git restore --staged old.py"):
+            with self.subTest(command):
+                self.assertEqual(self.names(command + " && git add README.md && git commit -m x"), {"README.md"})
+        self.assertEqual(self.names("git reset --soft HEAD && git commit -m x"), {"old.py"})
+
+    def test_add_tracked_and_add_with_a_pattern(self):
+        write(self.repo, "new.py")
+        write(self.repo, "README.md")
+        for add in ("git add -u", "git add -A -- . ':!*.py'", "git add *.md '*.nothing'"):
+            with self.subTest(add):
+                self.assertEqual(self.names(add + " && git commit -m x"), {"README.md"})
+
+    def test_ignored_files_count_only_when_forced(self):
+        write(self.repo, ".git/info/exclude", "made.py\n")
+        write(self.repo, "made.py")
+        self.assertEqual(self.names("git add -A && git commit -m x"), set())
+        self.assertEqual(self.names("git add -f made.py && git commit -m x"), {"made.py"})
+
+    def test_a_named_file_that_an_earlier_step_changes(self):
+        self.assertEqual(self.names("sed -i '' s/f/g/ old.py && git add old.py && git commit -m x"), {"old.py"})
+
+    def test_a_dry_run_and_the_end_of_a_merge_write_nothing_new(self):
+        write(self.repo, "old.py")
+        self.assertEqual(self.names("git commit --dry-run -am x"), set())
+        git(self.repo, "add", "old.py")
+        write(self.repo, ".git/MERGE_HEAD", git(self.repo, "rev-parse", "HEAD"))
+        self.assertEqual(self.names("git commit --no-edit"), set())
+
+    def test_other_ways_to_reach_the_folder_and_git(self):
+        write(self.repo, "old.py")
+        for command in ('cd "$(git rev-parse --show-toplevel)" && git commit -am x', "/usr/bin/git commit -am x",
+                        "cd -- . && git commit -am x", "pushd . && git commit -am x"):
+            with self.subTest(command):
+                self.assertEqual(self.names(command), {"old.py"})
+
+    def test_a_file_added_in_another_repo_is_not_in_this_commit(self):
+        make_repo(os.path.join(self.root, "lib"))
+        write(self.root, "lib/other.py")
+        self.assertEqual(self.names("git -C ../lib add other.py && git commit -m x"), set())
+
+    def test_a_long_command_without_a_commit_is_answered_at_once(self):
+        started = time.monotonic()
+        self.assertEqual(self.names("git status; " * 20000), set())
+        self.assertLess(time.monotonic() - started, 1)
+
     def test_an_added_file_without_a_commit_is_left_alone(self):
         write(self.repo, "old.py")
         self.assertEqual(self.names("git add old.py && git status"), set())
@@ -101,6 +157,15 @@ class FilesInACommit(unittest.TestCase):
     def test_a_folder_that_is_no_repo_has_no_files(self):
         self.assertEqual(self.names("git commit -m one", cwd=self.root), set())
         self.assertEqual(self.names("cd nowhere && git commit -m one"), set())
+
+    def test_a_heredoc_whose_end_word_has_a_dash(self):
+        self.assertEqual(self.names("cat > n.md <<'END-MSG'\ndon't\nEND-MSG\ngit status"), set())
+        write(self.repo, "old.py")
+        self.assertEqual(self.names("cat > n.md <<'END-MSG'\ndon't\nEND-MSG\ngit commit -am x"), {"old.py"})
+
+    def test_an_unknown_option_is_an_error_for_the_caller(self):
+        with self.assertRaises(ValueError):
+            committed_files("git commit --no-such-option", self.repo)
 
     def test_a_command_with_open_quotes_is_an_error_for_the_caller(self):
         with self.assertRaises(ValueError):

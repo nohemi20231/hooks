@@ -1,4 +1,6 @@
 """A tool call and a session log go in, a decision comes out."""
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -10,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.dirname(HERE)]
 
 import log_lines as log  # noqa: E402
-from codegate.hook import Machine, answer  # noqa: E402
+from codegate.hook import ALLOW, BLOCK, Machine, answer, run, this_machine  # noqa: E402
 from repos import make_repo, write  # noqa: E402
 
 ENTRY = os.path.join(os.path.dirname(HERE), "coding-skills-gate.py")
@@ -46,7 +48,9 @@ class Decision(unittest.TestCase):
     def test_a_code_edit_is_stopped_and_both_missing_skills_are_named(self):
         decision = self.edit()
         self.assertTrue(decision.blocks)
-        self.assertEqual(decision.text, "Open tdd and clean-code first (Skill tool, or read SKILL.md in full), then retry old.py.")
+        self.assertEqual(decision.text, (
+            "Open tdd (%s/.claude/skills/tdd/SKILL.md) and clean-code (%s/.claude/skills/clean-code/SKILL.md) first, "
+            "with the Skill tool or by reading the whole file, then retry old.py." % (self.root, self.root)))
 
     def test_only_the_missing_skill_is_named(self):
         self.write_log(log.skill_opened("tdd"))
@@ -58,6 +62,24 @@ class Decision(unittest.TestCase):
     def test_a_code_edit_passes_once_both_are_loaded(self):
         self.write_log(*BOTH_OPENED)
         self.assertFalse(self.edit().blocks)
+
+    def test_the_answer_reaches_claude_code_as_an_exit_code_and_one_line(self):
+        call = {"tool_name": "Edit", "tool_input": {"file_path": self.repo + "/old.py"}, "cwd": self.repo, "transcript_path": self.log}
+        stopped, passed = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stderr(stopped):
+            self.assertEqual(run(json.dumps(call), self.machine), BLOCK)
+        self.assertEqual(BLOCK, 2)
+        self.assertRegex(stopped.getvalue(), r"\AOpen tdd .*\n\Z")
+        self.write_log(*BOTH_OPENED)
+        with contextlib.redirect_stderr(passed), contextlib.redirect_stdout(passed):
+            self.assertEqual(run(json.dumps(call), self.machine), ALLOW)
+        self.assertEqual((ALLOW, passed.getvalue()), (0, ""))
+
+    def test_the_scratchpad_of_the_session_is_never_stopped(self):
+        self.assertFalse(self.edit(scratchpad_dir=self.root).blocks)
+
+    def test_the_temp_folders_of_this_machine_are_known(self):
+        self.assertLessEqual({"/tmp", "/var/folders", tempfile.gettempdir()}, set(this_machine().temp_folders))
 
     def test_a_docs_edit_is_never_stopped_and_says_nothing(self):
         decision = self.edit("README.md")

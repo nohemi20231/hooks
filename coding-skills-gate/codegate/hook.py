@@ -32,6 +32,14 @@ class Decision:
     text: str = ""
 
 
+def this_machine():
+    return Machine(home="", temp_folders=[])
+
+
+def run(text, machine):
+    return ALLOW
+
+
 def main():
     machine = Machine(home=os.path.expanduser("~"), temp_folders=["/tmp", "/var/tmp", "/var/folders", tempfile.gettempdir()])
     decision = _decision_on(sys.stdin.read(), machine)
