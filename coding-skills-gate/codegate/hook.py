@@ -32,17 +32,17 @@ class Decision:
     text: str = ""
 
 
+def main():
+    return run(sys.stdin.read(), this_machine())
+
+
 def this_machine():
-    return Machine(home="", temp_folders=[])
+    return Machine(home=os.path.expanduser("~"), temp_folders=["/tmp", "/var/tmp", "/var/folders", tempfile.gettempdir()])
 
 
 def run(text, machine):
-    return ALLOW
-
-
-def main():
-    machine = Machine(home=os.path.expanduser("~"), temp_folders=["/tmp", "/var/tmp", "/var/folders", tempfile.gettempdir()])
-    decision = _decision_on(sys.stdin.read(), machine)
+    """Give the answer the way Claude Code reads it, and return the exit code."""
+    decision = _decision_on(text, machine)
     if decision.blocks:
         print(decision.text, file=sys.stderr)
         return BLOCK
@@ -86,7 +86,8 @@ def _missing_skills(call, code_file, machine):
     logs = _logs_of(call)
     loaded = set().union(*(loaded_skills(log, set(REQUIRED_SKILLS)) for log in logs))
     not_loaded = [skill for skill in REQUIRED_SKILLS if skill not in loaded]
-    return [skill for skill in not_loaded if _is_installed(skill, machine.home, repo_of(code_file), logs)]
+    where = (_where_installed(skill, machine.home, repo_of(code_file), logs) for skill in not_loaded)
+    return list(filter(None, where))
 
 
 def _logs_of(call):
@@ -105,13 +106,18 @@ def _logs_of(call):
     return [session_log, *own_logs] if call.get("agent_type") == "fork" else own_logs
 
 
-def _is_installed(skill, home, repo, logs):
-    folders = (os.path.join(place, ".claude", "skills", skill, "SKILL.md") for place in (home, repo))
-    return any(map(os.path.isfile, folders)) or any(skill in listed_skills(log) for log in logs)
+def _where_installed(skill, home, repo, logs):
+    """The skill as the message names it, with its file when that is known, or None when it is not installed."""
+    files = (os.path.join(place, ".claude", "skills", skill, "SKILL.md") for place in (home, repo))
+    file = next(filter(os.path.isfile, files), None)
+    if file:
+        return "%s (%s)" % (skill, file)
+    return skill if any(skill in listed_skills(log) for log in logs) else None
 
 
 def _reason(missing, code_file):
-    return "Open %s first (Skill tool, or read SKILL.md in full), then retry %s." % (" and ".join(missing), os.path.basename(code_file))
+    return "Open %s first, with the Skill tool or by reading the whole file, then retry %s." % (
+        " and ".join(missing), os.path.basename(code_file))
 
 
 def _not_checked(problem):

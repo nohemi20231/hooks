@@ -3,9 +3,9 @@ import os
 
 # HTML, CSS and configuration are left out: most of them here are pages, notes and data.
 CODE_ENDINGS = frozenset("""
-    .awk .bash .bats .c .cc .cjs .clj .cpp .cs .cshtml .dart .ex .exs .fs .go .gradle .groovy .h .hpp .hs .ipynb
-    .java .jl .js .jsx .kt .kts .lua .m .mjs .mm .php .pl .ps1 .psm1 .py .r .razor .rb .rs .scala .sh .sql
-    .svelte .swift .ts .tsx .vb .vue .zsh
+    .astro .awk .bash .bat .bats .c .cc .cjs .clj .cmd .cpp .cs .cshtml .cts .cxx .dart .ex .exs .fs .go .gradle
+    .groovy .h .hh .hpp .hs .hxx .ipynb .java .jl .js .jsx .kt .kts .lua .m .mjs .mm .mts .php .pl .ps1 .psm1 .py
+    .pyi .r .razor .rb .rs .scala .sh .sql .svelte .swift .ts .tsx .vb .vue .zig .zsh
 """.split())
 SCRATCH_NAMES = frozenset(("tmp", "temp", "scratch", "scratchpad"))
 SCRIPT_START = "#!"

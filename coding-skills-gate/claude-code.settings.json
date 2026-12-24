@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=~/.claude/hooks/coding-skills-gate.py; [ ! -f \"$f\" ] || python3 -I \"$f\"",
+            "command": "f=~/.claude/hooks/coding-skills-gate.py; [ ! -r \"$f\" ] || python3 -I \"$f\"",
             "timeout": 15,
             "statusMessage": "Checking that the coding skills are loaded"
           }

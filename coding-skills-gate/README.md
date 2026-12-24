@@ -8,7 +8,8 @@ loaded, and names the one that is missing. A commit that holds code gets the sam
 | `Edit`, `Write`, `NotebookEdit` | the file is code, inside a git repo |
 | `Bash` | the command runs `git commit` and a file it commits is code |
 
-Never stopped: notes, docs, data and configuration files, HTML and CSS, files outside a git repo,
+Never stopped: notes, docs, data and configuration files (also Terraform, `Makefile` and `Dockerfile`),
+HTML and CSS, the commit that ends a merge, files outside a git repo,
 and temp or scratch folders (`/tmp`, `/var/folders`, the session's scratchpad, and a top folder of the
 repo called `tmp`, `temp`, `scratch` or `scratchpad`).
 
@@ -18,7 +19,7 @@ The hook reads the session's log, not Claude's word:
 
 - the skill opened with the Skill tool, with or without a plugin prefix, or with a typed slash command
 - the skill brought back after a compact
-- a read of its whole `SKILL.md`
+- a read of its whole `SKILL.md`, with the Read tool or with a plain `cat`
 
 A name in a list, printed text or a part of the file does not count. A subagent is judged by its own
 log, because it does not hold what its parent loaded. A fork holds the parent's conversation, so both
@@ -46,15 +47,20 @@ turns the check on again.
 
 ## What it cannot catch
 
-- Code written by a shell command (`cat > tool.py`, `sed -i`) and never committed. A commit is checked;
-  the writing itself is not.
+- Code written by a shell command (`cat > tool.py`, `sed -i`). Its commit is checked, but not when the same
+  command writes the code and then commits it without naming the file (`sed -i … && git commit -am`).
 - Code in a temp or scratch folder, also when that folder is a worktree of a real repo, and its commits.
-- A commit made inside a script, a shell function, an alias or `bash -c`.
+- A commit made inside a script, a loop, a shell function, an alias, `bash -c` or `xargs`, or behind a
+  command such as `timeout`. Also `git merge`, `cherry-pick`, `revert`, `rebase` and a plain `git mv`.
 - A skill that was loaded and then not followed, or loaded long ago. The hook does not ask for a new
   load before review fixes.
-- A load that was undone by rewinding the conversation: the log still holds it.
-- A subagent that wrote code without the skills through a shell command. The commit is checked against
-  the log of whoever commits.
+- A load that was undone by rewinding the conversation: the log still holds it. The same goes for a skill
+  that the session loads after it started a fork.
+- A subagent that wrote code through a shell command. The commit is checked against the log of whoever
+  commits.
+
+A skill call and a code edit sent together: the edit is stopped once, because the load is not in the log
+yet. Send the edit again.
 
 ## Tests
 
