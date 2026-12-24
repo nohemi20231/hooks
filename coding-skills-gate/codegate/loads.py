@@ -10,16 +10,16 @@ import os
 import re
 
 OPENED = re.compile(r"Base directory for this skill: (.+)")
+PRINTS_FILES = re.compile(r"cat((?:\s+[^\s|<>;&]+)+)")
 
 
 def loaded_skills(log_path, wanted):
     """The names in `wanted` that the log shows as loaded. Raises OSError when there is no log."""
     found = set()
-    for mark, skills_of in LOAD_RECORDS.items():
-        for record in _records_with(log_path, mark):
-            found |= wanted & skills_of(record)
-            if found == wanted:
-                return found
+    for loads_in in (_opened_skills, _skills_after_compact, _skill_files_read):
+        found |= wanted.intersection(loads_in(log_path))
+        if found == wanted:
+            break
     return found
 
 
@@ -33,39 +33,57 @@ def bare_name(skill):
     return skill.rpartition(":")[2]
 
 
-def _opened_skill(record):
-    """The skill's own text, which a Skill call and a typed slash command both leave."""
-    if record.get("type") != "user" or not record.get("isMeta"):
-        return set()
-    openings = (OPENED.match(text) for text in _texts(record))
-    return {os.path.basename(opening.group(1).rstrip("/")) for opening in openings if opening}
+def _opened_skills(log_path):
+    """From the skill's own text, which a Skill call and a typed slash command both leave."""
+    records = _records_with(log_path, b"Base directory for this skill")
+    texts = (block.get("text", "") for record in records if record.get("isMeta") for block in _blocks(record, "user", "text"))
+    return {os.path.basename(opening.group(1).rstrip("/")) for opening in map(OPENED.match, texts) if opening}
 
 
-def _skills_after_compact(record):
-    return {bare_name(skill.get("name", "")) for skill in _attachment(record, "invoked_skills").get("skills", [])}
+def _skills_after_compact(log_path):
+    records = (_attachment(record, "invoked_skills") for record in _records_with(log_path, b'"invoked_skills"'))
+    return {bare_name(skill.get("name", "")) for record in records for skill in record.get("skills", [])}
 
 
-def _skill_file_read(record):
-    """A read of a whole SKILL.md. A part of it is not a load."""
-    result = record.get("toolUseResult")
-    file = result.get("file", {}) if isinstance(result, dict) else {}
-    folder, name = os.path.split(file.get("filePath", ""))
-    whole = file.get("startLine") == 1 and file.get("numLines") == file.get("totalLines")
-    return {os.path.basename(folder)} if whole and name == "SKILL.md" else set()
+def _skill_files_read(log_path):
+    """Skills whose whole SKILL.md was read or printed. A part of it is not a load."""
+    records = _records_with(log_path, b"SKILL.md")
+    asked = [use for record in records for use in _blocks(record, "assistant", "tool_use")]
+    return {skill for use in asked for skill in _skills_asked_for(use) if _came_back_whole(log_path, use)}
 
 
-LOAD_RECORDS = {
-    b"Base directory for this skill": _opened_skill,
-    b'"invoked_skills"': _skills_after_compact,
-    b"SKILL.md": _skill_file_read,
-}
+def _skills_asked_for(use):
+    """The skills whose file a tool call reads."""
+    given = use.get("input", {})
+    printed = PRINTS_FILES.fullmatch(str(given.get("command", "")).strip())
+    paths = printed.group(1).split() if printed else [given.get("file_path", "")]
+    folders = (os.path.split(path.strip("'\"")) for path in paths)
+    return {os.path.basename(folder) for folder, name in folders if name == "SKILL.md"}
 
 
-def _texts(record):
-    content = (record.get("message") or {}).get("content", "")
-    if isinstance(content, str):
-        return [content]
-    return [block.get("text", "") for block in content if block.get("type") == "text"]
+def _came_back_whole(log_path, use):
+    """Some subagent logs leave out which lines came back; then what was asked for decides."""
+    answers = [record for record in _records_with(log_path, use["id"].encode()) if _answers(record, use["id"])]
+    asked_for_a_part = not {"offset", "limit"}.isdisjoint(use["input"])
+    return any(_is_whole(record, otherwise=not asked_for_a_part) for record in answers)
+
+
+def _answers(record, tool_id):
+    results = _blocks(record, "user", "tool_result")
+    return any(result.get("tool_use_id") == tool_id and not result.get("is_error") for result in results)
+
+
+def _is_whole(record, otherwise):
+    details = record.get("toolUseResult")
+    file = details.get("file") if isinstance(details, dict) else None
+    return file.get("startLine") == 1 and file.get("numLines") == file.get("totalLines") if file else otherwise
+
+
+def _blocks(record, sender, kind):
+    """The parts of one kind in a message from the user or from the assistant."""
+    content = (record.get("message") or {}).get("content") or []
+    parts = [{"type": "text", "text": content}] if isinstance(content, str) else content
+    return [part for part in parts if part.get("type") == kind] if record.get("type") == sender else []
 
 
 def _attachment(record, kind):
