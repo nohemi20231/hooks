@@ -63,7 +63,7 @@ class SkillsInALog(unittest.TestCase):
         both = log.tool_use("Bash", {"command": "cat ~/.claude/skills/tdd/SKILL.md ~/.claude/skills/clean-code/SKILL.md"})
         self.assertEqual(self.loaded(both, log.tool_result()), BOTH)
         tdd, clean = "~/.claude/skills/tdd/SKILL.md", '"$HOME/.claude/skills/clean-code/SKILL.md"'
-        for command in ("cat %s; echo ---; cat %s", "cat %s && cat %s", "cat %s %s 2>/dev/null", "cd /repo && cat %s\ncat %s"):
+        for command in ("cat %s; echo ---; cat %s", "cat %s && cat %s", "cat %s %s 2>/dev/null", "cat %s %s 2>&1", "(cat %s; cat %s)", "cd /repo && cat %s\ncat %s"):
             with self.subTest(command):
                 self.assertEqual(self.loaded(log.tool_use("Bash", {"command": command % (tdd, clean)}), log.tool_result()), BOTH)
         braces = log.tool_use("Bash", {"command": "cat ~/.claude/skills/{tdd,clean-code}/SKILL.md"})

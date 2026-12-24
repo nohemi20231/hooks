@@ -11,7 +11,7 @@ import re
 
 OPENED = re.compile(r"Base directory for this skill: (.+)")
 # `cat` with file names, up to the end of the step; what goes on to `head` or `grep` is not whole
-PRINTS_FILES = re.compile(r"\bcat((?:[ \t]+[^\s|<>;&]+)+)[ \t]*(?:2>[ \t]*/dev/null[ \t]*)?(?=$|[;&\n]|\|\|)")
+PRINTS_FILES = re.compile(r"\bcat((?:[ \t]+[^\s|<>;&()]+)+)[ \t]*(?:2>(?:[ \t]*/dev/null|&1)[ \t]*)?(?=$|[;&)\n]|\|\|)")
 ALTERNATIVES = re.compile(r"(?P<start>.*)\{(?P<names>[^{}]+)\}(?P<end>.*)")
 LINES_OF_A_READ = 2000                               # what Read returns when it is not told how many
 

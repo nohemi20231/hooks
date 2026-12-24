@@ -51,7 +51,8 @@ turns the check on again.
   command writes the code and then commits it without naming the file (`sed -i … && git commit -am`).
 - Code in a temp or scratch folder, also when that folder is a worktree of a real repo, and its commits.
 - A commit made inside a script, a loop, a shell function, an alias, `bash -c` or `xargs`, or behind a
-  command such as `timeout`, or after `cd -` or `popd`. Also `git merge`, `cherry-pick`, `revert`, `rebase` and a plain `git mv`.
+  command such as `timeout`, or after `cd -` or `popd`, or with `git stage`,
+  `--git-dir` or `stash pop --index`. Also `git merge`, `cherry-pick`, `revert`, `rebase` and a plain `git mv`.
 - A skill that was loaded and then not followed, or loaded long ago. The hook does not ask for a new
   load before review fixes.
 - Code that an undone commit held, in `git reset --soft HEAD~1 && git commit`: it was checked the first time.
@@ -59,6 +60,12 @@ turns the check on again.
   that the session loads after it started a fork.
 - A subagent that wrote code through a shell command. The commit is checked against the log of whoever
   commits.
+
+## Where it may stop too much
+
+- A commit of docs, when the same command first runs another program and also adds a code file that did not change.
+- A commit whose code change the same command takes back first (`git checkout -- a.py; git commit -am`), or
+  that stands behind an `&&` or `||` that would not run.
 
 A skill call and a code edit sent together: the edit is stopped once, because the load is not in the log
 yet. Send the edit again.
